@@ -8152,7 +8152,7 @@ compactLoop();
 
 /* ---------- 2) input check chip ---------- */
 var RULES={
-  main:{btn:'computeBtn',fn:function(){var o=[];var a=num('vMin'),b=num('vMax');if(a!=null&&b!=null&&a>=b)o.push([$('vMin'),L('سرعت حداقل باید از حداکثر کمتر باشد','Min velocity must be below max velocity')]);var pc=num('pumpCount');if(window.currentMode==='sizing'&&pc!=null&&pc<1)o.push([$('pumpCount'),L('تعداد پمپ حداقل ۱ است','At least 1 pump')]);return o;}},
+  main:{btn:'computeBtn',fn:function(){var o=[];var a=num('vMin'),b=num('vMax');if(a!=null&&b!=null&&a>=b)o.push([$('vMin'),L('سرعت حداقل باید از حداکثر کمتر باشد','Min velocity must be below max velocity')]);var pc=num('pumpCount');if((typeof currentMode!=='undefined'?currentMode:'sizing')==='sizing'&&pc!=null&&pc<1)o.push([$('pumpCount'),L('تعداد پمپ حداقل ۱ است','At least 1 pump')]);return o;}},
   loop:{btn:'loopComputeBtn',fn:function(){var o=[];document.querySelectorAll('#loopLinks .seg-card').forEach(function(c){var t=c.querySelector('.ll-type');if(t&&t.value==='pipe'){['.ll-len','.ll-dn'].forEach(function(s){var e=c.querySelector(s);if(e&&!(parseFloat(e.value)>0))o.push([e,L('طول/قطر لوله خالی یا صفر است','Pipe length/DN is empty or zero')]);});}});return o;}},
   wall:{btn:'wallComputeBtn',fn:function(){var o=[];if(!(num('wallP')>0))o.push([$('wallP'),L('فشار کاری باید بزرگ‌تر از صفر باشد','Working pressure must be > 0')]);return o;}},
   moc:{btn:'mocComputeBtn',fn:function(){var o=[];['mocQ','mocL','mocDn'].forEach(function(i){if($(i)&&!(num(i)>0))o.push([$(i),L('مقدار باید بزرگ‌تر از صفر باشد','Must be > 0')]);});return o;}},
@@ -8279,7 +8279,7 @@ function buildExampleButtons(){
   var lays=[document.querySelector('.layout')].concat(['layoutLoop','layoutWall','layoutSim','layoutMoc','layoutN1','layoutTar','layoutMc','layoutPh'].map($));
   lays.forEach(function(lay){if(!lay||lay.querySelector('.ex-btn'))return;var pt=lay.querySelector('.panel-title');if(!pt)return;
     var b=document.createElement('button');b.type='button';b.className='add-btn ex-btn';b.textContent='📘 مثال کامل و راهنما';
-    b.addEventListener('click',function(){var m=lay.id?{layoutLoop:'loop',layoutWall:'wall',layoutSim:'sim',layoutMoc:'moc',layoutN1:'n1',layoutTar:'tar',layoutMc:'mc',layoutPh:'ph'}[lay.id]:window.currentMode;runExample(m);});
+    b.addEventListener('click',function(){var m=lay.id?{layoutLoop:'loop',layoutWall:'wall',layoutSim:'sim',layoutMoc:'moc',layoutN1:'n1',layoutTar:'tar',layoutMc:'mc',layoutPh:'ph'}[lay.id]:(typeof currentMode!=='undefined'?currentMode:'sizing');runExample(m);});
     pt.insertAdjacentElement('afterend',b);});
 }
 buildExampleButtons();
