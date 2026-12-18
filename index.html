@@ -670,6 +670,21 @@ body.rz-compact .rzres .rz-guide table,body.rz-compact .rzres .rz-guide h3,body.
 @media print{.rz-banner,.rz-chip,.ex-btn,.rz-guide .gbtn,.rz-guide .gx{display:none!important;}}
 
 </style>
+<style id="ux-fixes">
+/* ux-fixes v9.9: contrast >=4.5, text >=12px, touch targets >=40px, focus ring, reduced motion (theme-aware, palette untouched) */
+.footer-note{color:var(--muted)!important}
+.ex-btn{color:color-mix(in srgb,#e8607a 45%,var(--text))!important}
+.rz-chip.ok{color:color-mix(in srgb,var(--ok) 50%,var(--text))!important}
+.bbar button.primary{color:var(--bg-0)!important}
+.login-note,.lg-credit,summary,.sub,.tag,.adv-toggle,.branch-label,.theme-toggle-btn.lang-toggle{font-size:12px!important}
+.theme-toggle-btn,.login-btn,.hamburger-btn,.bbar button,.compute-btn,.add-btn{min-height:40px}
+.theme-toggle-btn,.hamburger-btn{min-width:40px}
+input[type=text],input[type=password],input[type=number],select{min-height:40px}
+:focus-visible{outline:2px solid var(--head,#f2a93b);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+button.primary{color:var(--bg-0)!important}
+#lgTheme,.theme-toggle-btn,.adv-toggle,.del-btn,#moreBtn{min-height:40px!important;min-width:40px!important}
+</style>
 </head>
 <body>
 
