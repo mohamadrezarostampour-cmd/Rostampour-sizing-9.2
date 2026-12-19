@@ -670,6 +670,40 @@ body.rz-compact .rzres .rz-guide table,body.rz-compact .rzres .rz-guide h3,body.
 @media print{.rz-banner,.rz-chip,.ex-btn,.rz-guide .gbtn,.rz-guide .gx{display:none!important;}}
 
 </style>
+<script>/* Rostampour shared palette engine — 3 colour themes (forest · sapphire · terracotta), optional layer on the dark theme.
+   state lives in localStorage 'rp-palette' (shared by shell + iframes, same origin). */
+(function () {
+  var K = 'rp-palette', L = ['forest', 'sapphire', 'terracotta'];
+  var N = { forest: 'جنگل زمردی', sapphire: 'یاقوت کبود', terracotta: 'ترکوتا' };
+  function get() { try { var v = localStorage.getItem(K) || ''; return L.indexOf(v) >= 0 ? v : ''; } catch (e) { return ''; } }
+  function apply() {
+    var p = get(), h = document.documentElement;
+    if (p) h.setAttribute('data-palette', p); else h.removeAttribute('data-palette');
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m && !m.dataset.orig) m.dataset.orig = m.getAttribute('content') || '';
+    if (m) m.setAttribute('content', p ? { forest: '#07120d', sapphire: '#060c1b', terracotta: '#110a07' }[p] : m.dataset.orig);
+  }
+  function set(p) { try { if (p) localStorage.setItem(K, p); else localStorage.removeItem(K); } catch (e) { } apply(); }
+  window.RPPal = { list: L, names: N, get: get, set: set, apply: apply };
+  apply();
+  window.addEventListener('message', function (e) { var d = e.data; if (d && typeof d === 'object' && 'rostampourPalette' in d) apply(); });
+  window.addEventListener('storage', function (e) { if (e.key === K) apply(); });
+})();
+</script>
+<style id="palettes-css">
+/* Rostampour Sizing — 3 optional colour themes (dark layer) */
+html[data-palette="forest"] body:not(.theme-light){--bg-0:#07120d;--bg-1:#0c1d15;--bg-2:#0c1d15;--panel:rgba(16,38,29,.80);--panel-2:rgba(9,24,18,.78);--line:rgba(170,210,190,.13);--line-strong:rgba(170,210,190,.26);--text:#eaf3ee;--muted:#9db5a8;--muted-2:#6b8478;--flow:#4fae88;--flow-dim:rgba(79,174,136,.16);--head:#c9a45c;--accent:#4fae88;--nav:#08140f;--nav-2:#1d4a3a;--aur1:rgba(201,164,92,.10);--aur2:rgba(47,122,92,.34);--aur3:rgba(30,80,62,.45);--aur4:rgba(58,64,62,.38);--ok:#3fcf9b;--danger:#ff6f73}
+html[data-palette="sapphire"] body:not(.theme-light){--bg-0:#060c1b;--bg-1:#0a1730;--bg-2:#0a1730;--panel:rgba(13,33,68,.80);--panel-2:rgba(8,20,45,.78);--line:rgba(160,195,245,.14);--line-strong:rgba(160,195,245,.27);--text:#eaf1ff;--muted:#9db3d8;--muted-2:#6781ab;--flow:#5b9be6;--flow-dim:rgba(91,155,230,.16);--head:#cfa66a;--accent:#5b9be6;--nav:#070f22;--nav-2:#16407f;--aur1:rgba(207,166,106,.10);--aur2:rgba(44,95,174,.40);--aur3:rgba(20,50,120,.50);--aur4:rgba(40,42,48,.40);--ok:#3fcf9b;--danger:#ff6f73}
+html[data-palette="terracotta"] body:not(.theme-light){--bg-0:#110a07;--bg-1:#1b100b;--bg-2:#1b100b;--panel:rgba(42,24,17,.82);--panel-2:rgba(27,15,10,.80);--line:rgba(240,195,170,.13);--line-strong:rgba(240,195,170,.26);--text:#f6ece6;--muted:#c4a89a;--muted-2:#8c7165;--flow:#e0825a;--flow-dim:rgba(224,130,90,.17);--head:#d9b27a;--accent:#e0825a;--nav:#120b08;--nav-2:#5e2b17;--aur1:rgba(217,178,122,.10);--aur2:rgba(176,82,46,.36);--aur3:rgba(110,48,24,.46);--aur4:rgba(36,30,30,.45);--ok:#3fcf9b;--danger:#ff6f73}
+html[data-palette] body:not(.theme-light) .app-header{border-bottom:1px solid var(--head)}
+html[data-palette] body:not(.theme-light) .panel-title{color:var(--head)}
+html[data-palette] body:not(.theme-light) button.primary{background:linear-gradient(135deg,var(--flow),var(--nav-2))!important;color:#fff!important}
+html[data-palette] body:not(.theme-light) .compute-btn,html[data-palette] body:not(.theme-light) #loginGate .login-btn{background:linear-gradient(135deg,var(--flow),var(--nav-2))!important;color:#fff!important}
+html[data-palette] body:not(.theme-light) .compute-btn:hover{background:linear-gradient(135deg,var(--flow),var(--nav-2))!important}
+html[data-palette] body:not(.theme-light) .ex-btn{border-color:var(--head)!important;color:var(--head)!important}
+html[data-palette] body:not(.theme-light) .side-menu-item.active,html[data-palette] body:not(.theme-light) .mode-btn.active{background:linear-gradient(135deg,var(--flow-dim),transparent)!important;border-color:var(--head)!important}
+html[data-palette] body:not(.theme-light) .theme-toggle-btn:hover,html[data-palette] body:not(.theme-light) .add-btn:hover,html[data-palette] body:not(.theme-light) .pdf-btn:hover{border-color:var(--head)!important;color:var(--head)!important}
+</style>
 <style id="ux-fixes">
 /* ux-fixes v9.9: contrast >=4.5, text >=12px, touch targets >=40px, focus ring, reduced motion (theme-aware, palette untouched) */
 .footer-note{color:var(--muted)!important}
@@ -1733,7 +1767,17 @@ function setTheme(t){
     }
   }
 }
-document.getElementById('themeToggleBtn').addEventListener('click', ()=> setTheme(currentTheme === 'light' ? 'dark' : 'light'));
+const PAL_ORDER = ['dark', 'light', 'forest', 'sapphire', 'terracotta'];
+function palLabel(){ const p = RPPal.get(); document.getElementById('themeToggleBtn').textContent = '🎨 ' + (p ? RPPal.names[p] : (currentTheme === 'light' ? 'روشن' : 'تیره')); }
+if (RPPal.get() && currentTheme === 'light') RPPal.set('');
+document.getElementById('themeToggleBtn').addEventListener('click', ()=> {
+  const cur = RPPal.get() || currentTheme;
+  const nx = PAL_ORDER[(PAL_ORDER.indexOf(cur) + 1) % PAL_ORDER.length];
+  if (nx === 'light' || nx === 'dark') { RPPal.set(''); setTheme(nx); }
+  else { RPPal.set(nx); setTheme('dark'); }
+  palLabel();
+});
+palLabel();
 {
   const savedTheme = localStorage.getItem('pumpToolThemeV2');
   if (savedTheme === 'light') setTheme('light');
