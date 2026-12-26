@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rostampour-station-sizing-v9-10';
+const CACHE_NAME = 'rostampour-station-sizing-v9-11';
 const APP_SHELL = [
   './',
   './index.html',
