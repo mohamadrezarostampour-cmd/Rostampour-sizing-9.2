@@ -6231,19 +6231,176 @@ function tapHtml(forPrint){
     `<h3 class="lp-h">مقایسه‌ی همه‌ی قطرها (سطر سبز = پیشنهاد)</h3><div style="overflow-x:auto">${tbl}</div><h3 class="lp-h">نمودار فشار تحویل بر حسب قطر</h3>${tapChart(R)}` +
     `<div class="${cls.v}" style="margin-top:12px;font-size:11.5px;">روش: افت اصطکاکی با هیزن‌ویلیامز و افت موضعی با ΣK·v²/2g؛ فشار خط اصلی ثابت فرض شده (افت ناشی از برداشت جدید در خط اصلی لحاظ نشده است). ظرفیت = بیشینه‌ی دبی که با همین فشار حداقل و طول، فشار لازم تحویل را می‌دهد (و در حد سرعت مجاز). قطر داخلی = DN − 2t؛ برای ضخامت صفر همان DN اسمی است. نتیجه برای طراحی مقدماتی است و باید با مشخصات فنی سازنده و آیین‌نامه‌ی شرکت آب تأیید شود.</div>`;
 }
+function tapSummaryHtml(){
+  const R = window.tapResult, p = R.p, rec = R.rec;
+  const prv = rec && rec.okMax === false;
+  const rows = [];
+  rows.push(['مشخصات / مشترک', p.name || '—']);
+  rows.push(['دبی طراحی', dF(p.Q,1)+' m³/h  ('+dF(p.Q/3.6,2)+' L/s)']);
+  rows.push(['طول مسیر انشعاب', dF(p.L,0)+' m']);
+  if (rec){
+    rows.push(['قطر پیشنهادی انشعاب', 'DN ' + rec.dn]);
+    rows.push(['جنس لوله', p.matLabel]);
+    rows.push(['سرعت جریان', dF(rec.v,2)+' m/s']);
+    rows.push(['فشار تحویل در نقطهٔ مصرف', dF(rec.Pmin,2)+' – '+dF(rec.Pmax,2)+' bar']);
+    if (prv) rows.push(['شیر فشارشکن (PRV)', 'پیشنهاد می‌شود']);
+  } else {
+    rows.push(['قطر پیشنهادی انشعاب', 'نیازمند بررسی کارشناسی']);
+  }
+  const td1 = 'style="border:1px solid #999;padding:9px 12px;background:#F3EDE6;font-weight:700;text-align:right;width:45%"';
+  const td2 = 'style="border:1px solid #999;padding:9px 12px;text-align:center;font-size:15px;font-weight:700" dir="ltr"';
+  return '<h3 class="lp-h" style="text-align:center">مشخصات انشعاب پیشنهادی</h3><table class="p-calc" style="width:100%;border-collapse:collapse"><tbody>' +
+    rows.map(r => `<tr><td ${td1}>${r[0]}</td><td ${td2}>${r[1]}</td></tr>`).join('') + '</tbody></table>';
+}
+function tapSvgToPng(svgEl){
+  return new Promise(res => {
+    try{
+      let s = new XMLSerializer().serializeToString(svgEl);
+      if (!/xmlns=/.test(s.slice(0,200))) s = s.replace('<svg','<svg xmlns="http://www.w3.org/2000/svg"');
+      const vb = svgEl.viewBox.baseVal, W = vb.width*2, H = vb.height*2;
+      s = s.replace(/<svg([^>]*)>/, (m,a)=>'<svg'+a.replace(/\s(width|height)="[^"]*"/g,'')+` width="${W}" height="${H}">`);
+      const img = new Image();
+      img.onload = () => { try{ const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,W,H); x.drawImage(img,0,0,W,H); res(c.toDataURL('image/png').split(',')[1]); }catch(e){ res(null); } };
+      img.onerror = () => res(null);
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+    }catch(e){ res(null); }
+  });
+}
+
+const TAP_CRC=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function tapCrc(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=TAP_CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function tapZip(files){
+  const enc=new TextEncoder(), u16=v=>[v&255,(v>>8)&255], u32=v=>[v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255];
+  const chunks=[], cen=[]; let off=0;
+  files.forEach(f=>{
+    const nm=enc.encode(f.name), d=typeof f.data==='string'?enc.encode(f.data):f.data, crc=tapCrc(d);
+    const lh=new Uint8Array([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(d.length),...u32(d.length),...u16(nm.length),...u16(0)]);
+    chunks.push(lh,nm,d);
+    cen.push(new Uint8Array([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(d.length),...u32(d.length),...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nm);
+    off+=lh.length+nm.length+d.length;
+  });
+  let cs=0; cen.forEach(c=>cs+=c.length);
+  const end=new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cs),...u32(off),0,0]);
+  return new Blob([...chunks,...cen,end]);
+}
+function tapB64Bytes(b){ const s=atob(b), u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+function tapPngSize(u){ return {w:(u[16]<<24|u[17]<<16|u[18]<<8|u[19])>>>0, h:(u[20]<<24|u[21]<<16|u[22]<<8|u[23])>>>0}; }
+const tapX = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function tapBlocks(html){
+  const root=document.createElement('div'); root.innerHTML=html;
+  root.querySelectorAll('sup').forEach(e=>e.replaceWith('^'+e.textContent));
+  root.querySelectorAll('sub').forEach(e=>e.replaceWith('_'+e.textContent));
+  const out=[], tbl=t=>{ const rs=Array.from(t.querySelectorAll('tr')).map(tr=>({th:!!tr.querySelector('th'),c:Array.from(tr.children).map(c=>c.textContent.trim())})); const head=rs.length&&rs[0].th?rs[0].c:null; return {t:'tbl',head,rows:rs.filter((r,i)=>!(i===0&&head)).map(r=>r.c)}; };
+  Array.from(root.children).forEach(el=>{
+    const tag=el.tagName.toLowerCase();
+    if(tag==='h3') out.push({t:'h',x:el.textContent.trim()});
+    else if(el.classList.contains('p-stat-grid')) out.push({t:'tbl',head:null,rows:Array.from(el.children).map(c=>[c.querySelector('.l').textContent.trim(),c.querySelector('.v').textContent.trim()])});
+    else if(tag==='svg') out.push({t:'chart'});
+    else if(tag==='table') out.push(tbl(el));
+    else if(el.querySelector('table')) out.push(tbl(el.querySelector('table')));
+    else if(el.textContent.trim()) out.push({t:'p',x:el.textContent.trim()});
+  });
+  return out;
+}
+function tapDocx(title, blocks, imgs, landscape){
+  const R=(t,o={})=>`<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${o.b?'<w:b/><w:bCs/>':''}${o.col?'<w:color w:val="'+o.col+'"/>':''}<w:sz w:val="${o.sz||20}"/><w:szCs w:val="${o.sz||20}"/><w:rtl/></w:rPr><w:t xml:space="preserve">${tapX(t)}</w:t></w:r>`;
+  const P=(t,o={})=>`<w:p><w:pPr><w:bidi/>${o.c?'<w:jc w:val="center"/>':''}<w:spacing w:before="${o.bf||60}" w:after="60"/></w:pPr>${R(t,o)}</w:p>`;
+  const IMG=(rid,id,cx,cy)=>`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="img${id}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="img${id}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  const B='<w:top w:val="single" w:sz="4" w:color="999999"/><w:left w:val="single" w:sz="4" w:color="999999"/><w:bottom w:val="single" w:sz="4" w:color="999999"/><w:right w:val="single" w:sz="4" w:color="999999"/><w:insideH w:val="single" w:sz="4" w:color="999999"/><w:insideV w:val="single" w:sz="4" w:color="999999"/>';
+  const TB=b=>{ const n=Math.max(b.head?b.head.length:0,...b.rows.map(r=>r.length)); const tw=landscape?14400:9400, gw=Math.floor(tw/n); const sm=n>5;
+    const cell=(t,hd,lab)=>`<w:tc><w:tcPr><w:tcW w:w="${gw}" w:type="dxa"/>${hd?'<w:shd w:val="clear" w:color="auto" w:fill="EAF3F6"/>':lab?'<w:shd w:val="clear" w:color="auto" w:fill="F3EDE6"/>':''}<w:vAlign w:val="center"/></w:tcPr>${P(t,{c:!lab,b:hd||lab,sz:sm?16:20,bf:30})}</w:tc>`;
+    let x=`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:bidiVisual/><w:tblBorders>${B}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${('<w:gridCol w:w="'+gw+'"/>').repeat(n)}</w:tblGrid>`;
+    if(b.head) x+='<w:tr><w:trPr><w:tblHeader/></w:trPr>'+b.head.map(h=>cell(h,true)).join('')+'</w:tr>';
+    b.rows.forEach(r=>{ const rr=r.slice(); while(rr.length<n) rr.push(''); x+='<w:tr><w:trPr><w:cantSplit/></w:trPr>'+rr.map((c,i)=>cell(c,false,!b.head&&i===0&&n===2)).join('')+'</w:tr>'; });
+    return x+'</w:tbl>'+P('',{sz:8});
+  };
+  let body='', rels='', ids=0;
+  imgs.forEach(im=>{ ids++; rels+=`<Relationship Id="rId${ids+10}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${im.name}"/>`; });
+  const logo=imgs.find(i=>i.name==='logo.png'), chart=imgs.find(i=>i.name==='chart.png');
+  const im=(i,wpx)=>{ const id=imgs.indexOf(i)+11; return IMG('rId'+id, id, wpx*9525, Math.round(wpx*i.h/i.w)*9525); };
+  if(logo) body+=im(logo,150);
+  body+=P(title,{c:true,b:1,sz:34,bf:120})+P('Rostampour StationWater PSEEZ — '+new Date().toLocaleDateString('fa-IR'),{c:true,sz:18,col:'555555'});
+  blocks.forEach(b=>{ if(b.t==='h') body+=P(b.x,{b:1,sz:24,col:'0B4A6B',bf:200}); else if(b.t==='p') body+=P(b.x,{sz:19}); else if(b.t==='tbl') body+=TB(b); else if(b.t==='chart'&&chart) body+=im(chart,560); });
+  body+=P('طراح و توسعه‌دهنده: محمدرضا رستم‌پور — Rostampour StationWater PSEEZ',{c:true,sz:16,col:'555555',bf:240});
+  const pg=landscape?'<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>':'<w:pgSz w:w="11906" w:h="16838"/>';
+  const doc=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr>${pg}<w:pgMar w:top="900" w:right="900" w:bottom="900" w:left="900" w:header="500" w:footer="500" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>`;
+  const files=[
+    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'},
+    {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'},
+    {name:'word/document.xml',data:doc},
+    {name:'word/_rels/document.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+rels+'</Relationships>'}
+  ];
+  imgs.forEach(i=>files.push({name:'word/media/'+i.name,data:i.bytes}));
+  return tapZip(files);
+}
+function tapXlsx(title, blocks, imgs, widths){
+  const logo=imgs.find(i=>i.name==='logo.png'), chart=imgs.find(i=>i.name==='chart.png');
+  const col=n=>String.fromCharCode(65+n);
+  const C=(r,c,t,s)=>`<c r="${col(c)}${r}" t="inlineStr" s="${s}"><is><t xml:space="preserve">${tapX(t)}</t></is></c>`;
+  let rows='', r=9, maxc=2, merges=[], chartRow=0;
+  const row=(cells,ht)=>{ rows+=`<row r="${r}"${ht?' ht="'+ht+'" customHeight="1"':''}>${cells}</row>`; r++; };
+  blocks.forEach(b=>{ if(b.head) maxc=Math.max(maxc,b.head.length); b.rows&&b.rows.forEach(x=>maxc=Math.max(maxc,x.length)); });
+  r=9; row(C(9,0,title,3)); merges.push('A9:'+col(maxc-1)+'9'); row(C(10,0,'Rostampour StationWater PSEEZ — '+new Date().toLocaleDateString('fa-IR'),5)); merges.push('A10:'+col(maxc-1)+'10'); r=12;
+  blocks.forEach(b=>{
+    if(b.t==='h'){ r++; row(C(r,0,b.x,6)); merges.push('A'+(r-1)+':'+col(maxc-1)+(r-1)); }
+    else if(b.t==='p'){ row(C(r,0,b.x,7),32); merges.push('A'+(r-1)+':'+col(maxc-1)+(r-1)); }
+    else if(b.t==='tbl'){ if(b.head) row(b.head.map((h,i)=>C(r,i,h,1)).join(''),30); b.rows.forEach(x=>{ const two=!b.head&&x.length===2; row(x.map((c,i)=>C(r,i,c,two&&i===0?4:2)).join(''),two?24:null); }); }
+    else if(b.t==='chart'&&chart){ r++; chartRow=r-1; r+=17; }
+  });
+  r+=1; row(C(r,0,'طراح و توسعه‌دهنده: محمدرضا رستم‌پور — Rostampour StationWater PSEEZ',5)); merges.push('A'+(r-1)+':'+col(maxc-1)+(r-1));
+  const cols=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')||`<col min="1" max="${maxc}" width="18" customWidth="1"/>`;
+  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView rightToLeft="1" workbookViewId="0" showGridLines="0"/></sheetViews><cols>${cols}</cols><sheetData>${rows}</sheetData><mergeCells count="${merges.length}">${merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')}</mergeCells><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/><drawing r:id="rId1"/></worksheet>`;
+  const anchor=(rid,rowIdx,w,h,id)=>`<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${rowIdx}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${w*9525}" cy="${h*9525}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="img${id}"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${w*9525}" cy="${h*9525}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;
+  let anchors='', drels='', k=0;
+  if(logo){ k++; anchors+=anchor('rId'+k,0,150,Math.round(150*logo.h/logo.w),k+1); drels+=`<Relationship Id="rId${k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/logo.png"/>`; }
+  if(chart&&chartRow){ k++; anchors+=anchor('rId'+k,chartRow,560,Math.round(560*chart.h/chart.w),k+1); drels+=`<Relationship Id="rId${k}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/chart.png"/>`; }
+  const drawing=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${anchors}</xdr:wsDr>`;
+  const bd='<border><left style="thin"><color rgb="FF999999"/></left><right style="thin"><color rgb="FF999999"/></right><top style="thin"><color rgb="FF999999"/></top><bottom style="thin"><color rgb="FF999999"/></bottom><diagonal/></border>';
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="5"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font><font><b/><sz val="16"/><name val="Arial"/></font><font><sz val="9"/><color rgb="FF555555"/><name val="Arial"/></font><font><b/><sz val="12"/><color rgb="FF0B4A6B"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF3F6"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3EDE6"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${bd}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf></cellXfs></styleSheet>`;
+  const files=[
+    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>'},
+    {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Branch" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+    {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name:'xl/styles.xml',data:styles},{name:'xl/worksheets/sheet1.xml',data:sheet},
+    {name:'xl/worksheets/_rels/sheet1.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'},
+    {name:'xl/drawings/drawing1.xml',data:drawing},
+    {name:'xl/drawings/_rels/drawing1.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+drels+'</Relationships>'}
+  ];
+  imgs.forEach(i=>files.push({name:'xl/media/'+i.name,data:i.bytes}));
+  return tapZip(files);
+}
+async function tapOfficeFile(kind, full){
+  const ttl = full ? 'گزارش کامل انتخاب سایز انشعاب مصرف‌کننده' : 'مشخصات انشعاب پیشنهادی';
+  const html = full ? tapHtml(true) : tapSummaryHtml();
+  const blocks = tapBlocks(html), imgs = [];
+  const lm = /^data:image\/png;base64,(.*)$/.exec(document.querySelector('#printRoot .p-brand img').src);
+  if (lm){ const u = tapB64Bytes(lm[1]), z = tapPngSize(u); imgs.push({name:'logo.png', bytes:u, w:z.w, h:z.h}); }
+  if (full){
+    const holder = document.createElement('div'); holder.innerHTML = html.match(/<svg[\s\S]*?<\/svg>/)[0];
+    const png = await tapSvgToPng(holder.firstElementChild);
+    if (png){ const u = tapB64Bytes(png), z = tapPngSize(u); imgs.push({name:'chart.png', bytes:u, w:z.w, h:z.h}); }
+  }
+  const blob = kind === 'xls' ? tapXlsx(ttl, blocks, imgs, full ? [] : [34,34]) : tapDocx(ttl, blocks, imgs, full);
+  loopDownload(blob, 'Rostampour-Branch-' + (full ? 'Full' : 'Summary') + (kind === 'xls' ? '.xlsx' : '.docx'));
+}
 function tapRender(){
   document.getElementById('tapEmpty').style.display = 'none';
   const out = document.getElementById('tapOut'); out.style.display = 'block';
-  out.innerHTML = tapHtml(false) + '<div class="export-row" style="grid-template-columns:1fr 1fr 1fr;"><button type="button" class="pdf-btn" id="tapPdfBtn">🖨️ PDF</button><button type="button" class="pdf-btn" id="tapWordBtn">📄 Word</button><button type="button" class="pdf-btn" id="tapXlsBtn">📊 Excel</button></div>';
-  const ttl = 'گزارش انتخاب سایز انشعاب مصرف‌کننده';
-  document.getElementById('tapPdfBtn').addEventListener('click', ()=>{
+  out.innerHTML = tapHtml(false) +
+    '<div class="note" style="margin-top:12px;">خروجی‌ها: «کامل» برای خودتان (فرمول، گام‌به‌گام، جدول مقایسه، نمودار) — «خلاصه» برای ارائه به مصرف‌کننده (فقط اعداد پیشنهادی). همه با لوگو.</div>' +
+    '<div class="export-row"><button type="button" class="pdf-btn" id="tapPdfBtn">🖨️ PDF کامل (برای خودم)</button><button type="button" class="pdf-btn" id="tapWordBtn">📄 Word کامل (برای خودم)</button><button type="button" class="pdf-btn" id="tapXlsBtn">📊 Excel کامل (برای خودم)</button><button type="button" class="pdf-btn" id="tapPdfSBtn">🖨️ PDF خلاصه (مصرف‌کننده)</button><button type="button" class="pdf-btn" id="tapWordSBtn">📄 Word خلاصه (مصرف‌کننده)</button><button type="button" class="pdf-btn" id="tapXlsSBtn">📊 Excel خلاصه (مصرف‌کننده)</button></div>';
+  const printIt = (ttl, html) => {
     const brand = document.querySelector('#printRoot .p-brand img').src;
-    document.getElementById('printLoop').innerHTML = `<div class="p-brand"><img src="${brand}" alt=""></div><h1>${ttl}</h1><div class="p-meta">Rostampour StationWater PSEEZ — ${new Date().toLocaleDateString('fa-IR')}</div>` + tapHtml(true) + '<div class="p-footer">طراح و توسعه‌دهنده: محمدرضا رستم‌پور — Rostampour StationWater PSEEZ</div>';
+    document.getElementById('printLoop').innerHTML = `<div class="p-brand"><img src="${brand}" alt=""></div><h1>${ttl}</h1><div class="p-meta">Rostampour StationWater PSEEZ — ${new Date().toLocaleDateString('fa-IR')}</div>` + html + '<div class="p-footer">طراح و توسعه‌دهنده: محمدرضا رستم‌پور — Rostampour StationWater PSEEZ</div>';
     document.body.classList.add('print-loop'); setTimeout(()=>window.print(), 80);
-  });
-  const doc = (mime, name, strip) => { let h = tapHtml(true); if (strip) h = h.replace(/<svg[\s\S]*?<\/svg>/, ''); const html = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><style>body{font-family:Arial,Tahoma,sans-serif;direction:rtl;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #999;padding:5px;font-size:11px;text-align:center;}th{background:#EAF3F6;}.p-stat-grid{display:none;}</style></head><body dir="rtl"><h1>${ttl}</h1>${h}</body></html>`; loopDownload(new Blob(['﻿', html], {type:mime}), name); };
-  document.getElementById('tapWordBtn').addEventListener('click', ()=>doc('application/msword','Rostampour-Branch-Sizing.doc',true));
-  document.getElementById('tapXlsBtn').addEventListener('click', ()=>doc('application/vnd.ms-excel','Rostampour-Branch-Sizing.xls',true));
+  };
+  document.getElementById('tapPdfBtn').addEventListener('click', ()=>printIt('گزارش کامل انتخاب سایز انشعاب مصرف‌کننده', tapHtml(true)));
+  document.getElementById('tapPdfSBtn').addEventListener('click', ()=>printIt('مشخصات انشعاب پیشنهادی', tapSummaryHtml()));
+  document.getElementById('tapWordBtn').addEventListener('click', ()=>tapOfficeFile('doc', true));
+  document.getElementById('tapXlsBtn').addEventListener('click', ()=>tapOfficeFile('xls', true));
+  document.getElementById('tapWordSBtn').addEventListener('click', ()=>tapOfficeFile('doc', false));
+  document.getElementById('tapXlsSBtn').addEventListener('click', ()=>tapOfficeFile('xls', false));
 }
 document.getElementById('tapComputeBtn').addEventListener('click', tapCompute);
 window.collectTap = function(){ const o = {}; TAP_IDS.forEach(k => o[k] = document.getElementById(k).value); return o; };
